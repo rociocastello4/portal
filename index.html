@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8"><title>Portal de l’alumne · MusicActiva</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="brand"><img id="logo" src="logo.png" alt="MusicActiva" onerror="this.hidden=true;document.getElementById('wm').hidden=false"><span class="wm" id="wm" hidden>MusicActiva</span></header>
+<main>
+  <section id="login" hidden style="max-width:340px;margin:24px auto">
+    <h1>Entra al teu portal</h1><p class="sub">Escriu l’usuari i el codi que t’ha donat l’escola.</p>
+    <label>Usuari</label><input id="l-user" autocapitalize="none" autocomplete="off">
+    <label>Codi</label><input id="l-pin" type="password" inputmode="numeric" autocomplete="off">
+    <button class="btn" id="l-go">Entra</button> <span class="err" id="l-err"></span>
+  </section>
+  <section id="student" hidden>
+    <div class="row"><div><h1 id="hi"></h1><p class="sub">Els teus tutorials i acompanyaments personals.</p></div><span><button class="link" id="rf">↻ Actualitza</button> <button class="link" id="out">Surt</button></span></div>
+    <div id="annbox" hidden><h2>📢 Anuncis</h2><div id="anns"></div></div>
+    <h2>Tutorials</h2><div id="tuts"></div>
+    <h2>Acompanyaments</h2><div id="auds"></div>
+  </section>
+  <p class="err" id="fail" hidden>No s’han pogut carregar les dades. Torna-ho a provar d’aquí una estona.</p>
+  <p class="meta" id="ver" style="margin-top:32px;text-align:center"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p||{});k.forEach(x=>e.append(x));return e};
+const safe=u=>/^https?:\/\//.test(u);
+const fmt=t=>new Date(t).toLocaleDateString('ca',{day:'numeric',month:'long'});
+let D=null,curId=null;
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+
+function annCard(a){return el('div',{className:'card ann'},el('div',{className:'title',textContent:a.title}),el('div',{className:'meta',textContent:fmt(a.created)}),el('div',{className:'txt',textContent:a.text||''}))}
+function card(i){
+  const c=el('div',{className:'card'},el('div',{className:'title',textContent:i.title}));
+  if(safe(i.url)){
+    if(i.type==='audio'&&/\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(i.url)){const a=el('audio',{controls:true,preload:'none'});a.src=i.url;c.append(a)}
+    else{const a=el('a',{className:'btn',textContent:i.type==='audio'?'Escolta l’acompanyament →':'Obre el tutorial →',target:'_blank',rel:'noopener'});a.href=i.url;c.append(a)}
+  }
+  return c;
+}
+const list=(box,arr)=>box.replaceChildren(...(arr.length?arr.map(card):[el('p',{className:'meta',textContent:'Encara no tens res aquí.'})]));
+function showStudent(s){
+  curId=s.id;$('login').hidden=true;$('student').hidden=false;$('hi').textContent='Hola, '+s.name;
+  const mine=x=>x.all||(x.to||[]).includes(s.id);
+  const an=D.anns.filter(mine).sort((a,b)=>b.created-a.created);
+  $('annbox').hidden=!an.length;$('anns').replaceChildren(...an.map(annCard));
+  const rs=D.resources.filter(mine).sort((a,b)=>b.created-a.created);
+  list($('tuts'),rs.filter(r=>r.type==='tutorial'));list($('auds'),rs.filter(r=>r.type==='audio'));
+}
+async function load(){
+  const r=await fetch('data.json?v='+Date.now(),{cache:'no-store'});
+  if(!r.ok)throw 0;
+  D=await r.json();
+  if(D.updated)$('ver').textContent='Actualitzat: '+new Date(D.updated).toLocaleString('ca');
+}
+async function refresh(){
+  if(document.hidden)return;
+  try{const old=D&&D.updated;await load();$('fail').hidden=true;
+    if(curId){const s=D.students.find(x=>x.id===curId);if(!s){store.del('ma-user');location.reload();return}if(D.updated!==old)showStudent(s)}
+  }catch(e){if(!D)$('fail').hidden=false}
+}
+$('l-go').onclick=()=>{
+  if(!D)return;const u=$('l-user').value.trim().toLowerCase(),p=$('l-pin').value.trim();
+  const s=D.students.find(x=>x.user===u&&x.pin===p);
+  if(!s){$('l-err').textContent='Usuari o codi incorrecte.';return}
+  store.set('ma-user',s.id);showStudent(s)};
+$('l-pin').onkeydown=e=>{if(e.key==='Enter')$('l-go').click()};
+$('out').onclick=()=>{store.del('ma-user');location.reload()};
+$('rf').onclick=()=>refresh();
+(async()=>{
+  try{await load()}catch(e){$('fail').hidden=false;return}
+  const s=D.students.find(x=>x.id===store.get('ma-user'));
+  if(s)showStudent(s);else $('login').hidden=false;
+  setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);window.addEventListener('focus',refresh);
+})();
+</script>
+</body>
+</html>
